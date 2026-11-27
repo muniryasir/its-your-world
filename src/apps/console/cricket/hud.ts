@@ -133,10 +133,10 @@ export function hudTextWidth(s: string): number {
 export function drawBanner(ctx: CanvasRenderingContext2D, art: HudArt, text: string, sub?: string): void {
   ctx.clearRect(0, 0, 208, 48);
   ctx.drawImage(art.panelBox, 0, 0);
-  const head = text.toUpperCase().replace(/[^ .'0-9A-Z/:]/g, " ").slice(0, 24);
+  const head = text.toUpperCase().replace(/[^ .'0-9A-Z/:]/g, " ").trim().slice(0, 24);
   panelText(ctx, art.panelFont, head, Math.round((208 - head.length * 8) / 2), sub ? 6 : 16);
   if (sub) {
-    let t = sub.replace(/·/g, "-").replace(/[^ -~]/g, " ");
+    let t = sub.replace(/·/g, ":").replace(/[^ -~]/g, " ");
     while (t.length > 3 && hudTextWidth(t) > 196) t = t.slice(0, -2) + ".";
     drawHudText(ctx, art.hudFont, t, Math.round((208 - hudTextWidth(t)) / 2), 26);
   }

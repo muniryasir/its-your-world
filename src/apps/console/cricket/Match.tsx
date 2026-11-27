@@ -5,7 +5,7 @@
 // in the browser. No Wasp imports here, like Nets.tsx.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MatchGame, DEFAULT_MATCH, scorecard, playerName, TEAM_NAMES } from "./engine/matchGame";
-import type { MatchSettings, SavedMatch, Team, InningsCard, Question } from "./engine/matchGame";
+import type { MatchSettings, SavedMatch, Team, InningsCard, Question, BatLine } from "./engine/matchGame";
 import { MATCH, inningsNo } from "./engine/match";
 import type { MatchEvent, MatchResult } from "./engine/match";
 import { PAD, scene, fieldScene } from "./engine/practice";
@@ -16,7 +16,9 @@ import { TouchPad } from "./Nets";
 import rainCovers from "./art/rain-covers.png";
 import { getArt, matchColours } from "./art";
 import { RUNOUT } from "./art/atlas";
-import { drawBanner } from "./hud";
+import { drawBanner, teamAbbr, hudTextWidth } from "./hud";
+import { MenuScreen, background, plaque, menuText, smallText, smallRight, arrow, ball, menuBox, settingsItems, drawSettings, H } from "./menus";
+import type { MenuItem, SettingRow } from "./menus";
 
 const TICK_MS = 1000 / 50;
 const LIVE_TICK_MS = 1000 / 41;
@@ -71,7 +73,16 @@ export function Match() {
 
 // ---------------------------------------------------------------- setup
 
+type SetupPage = "saved" | "teams" | "settings";
+const LEVELS = ["Sunday League", "National", "World Class"];
+const up = (s: string) => s.toUpperCase().replace(/,/g, "");
+const cycle = <T,>(list: readonly T[], v: T, dir: 1 | -1): T => list[(list.indexOf(v) + dir + list.length) % list.length];
+
+/** the setup in the original's look: the match in progress (if any), then two settings screens like the
+ *  original's "Current Match Settings" (ball bullets, white names, yellow values, the hand) */
 function Setup({ saved, onStart, onResume, onDiscard, seed }: { saved: SavedMatch | null; onStart: (s: MatchSettings) => void; onResume: () => void; onDiscard: () => void; seed?: number }) {
+  const [page, setPage] = useState<SetupPage>(saved ? "saved" : "teams");
+  useEffect(() => { if (saved) setPage("saved"); }, [saved]);
   const [teams, setTeams] = useState<[Team, Team]>([0, 1]);
   const [side, setSide] = useState<0 | 1 | "watch">(0);
   const [batFirst, setBatFirst] = useState<0 | 1>(0);
@@ -84,100 +95,99 @@ function Setup({ saved, onStart, onResume, onDiscard, seed }: { saved: SavedMatc
   const [venue, setVenue] = useState<number | "home">("home");
   const [pitch, setPitch] = useState<number | "random">("random");
   const [weather, setWeather] = useState<number | "random">("random");
-  const test = overs === 0;
-  const seg = <T extends string | number | boolean>(name: string, legend: string, value: T, set: (v: T) => void, items: [T, string][]) => (
-    <fieldset className="cc-seg">
-      <legend>{legend}</legend>
-      {items.map(([v, label]) => (
-        <label key={String(v)} className={value === v ? "on" : ""}>
-          <input type="radio" name={name} checked={value === v} onChange={() => set(v)} />{label}
-        </label>
-      ))}
-    </fieldset>
-  );
-  const pickTeam = (k: 0 | 1, t: Team) => {
-    const next: [Team, Team] = [...teams] as [Team, Team];
-    next[k] = t;
-    if (next[0] === next[1]) next[1 - k] = teams[k]; // the same team twice: swap them
-    setTeams(next);
+  const all = NAMES.map((_, t) => t);
+  // a team change skips the other side's team
+  const team = (k: 0 | 1) => (dir: 1 | -1) => {
+    let t = teams[k];
+    do t = cycle(all, t, dir); while (t === teams[1 - k]);
+    const next: [Team, Team] = [...teams] as [Team, Team]; next[k] = t; setTeams(next);
   };
-  const teamSelect = (k: 0 | 1, label: string) => (
-    <label className="cc-m-select">
-      <span>{label}</span>
-      <select value={teams[k]} onChange={(e) => pickTeam(k, Number(e.target.value))}>
-        {NAMES.map((n, t) => <option key={t} value={t}>{n}</option>)}
-      </select>
-    </label>
-  );
+  const start = () => onStart({
+    ...DEFAULT_MATCH, teams, human: side === "watch" ? null : teams[side], batFirst: teams[batFirst], overs, days, innings, coloured, difficulty, humanField,
+    toss: side !== "watch", venue: venue === "home" ? undefined : venue, pitch: pitch === "random" ? undefined : pitch, weather: weather === "random" ? undefined : weather,
+    seed: seed ?? ((Date.now() & 0xffff) || 1),
+  });
+  const venues: (number | "home")[] = ["home", ...NAMES.slice(0, VENUES).map((_, v) => v)];
+  const pitches: (number | "random")[] = ["random", ...PITCH_NAMES.map((_, k) => k)];
+  const weathers: (number | "random")[] = ["random", ...WEATHER_NAMES.map((_, k) => k)];
+  const homeName = NAMES[teams[0] < VENUES ? teams[0] : 0];
+
+  if (page === "saved" && saved) {
+    const lines = savedLines(saved);
+    const opts = [["Resume the match", "RESUME MATCH", onResume], ["New match", "NEW MATCH", () => setPage("teams")], ["Abandon it", "ABANDON MATCH", () => { onDiscard(); setPage("teams"); }]] as const;
+    const items: MenuItem[] = opts.map(([label], i) => ({ label, x: 36, y: 160 + 16 * i, w: 200, h: 16, at: [40, 160 + 16 * i], act: opts[i][2] }));
+    return (
+      <div className="cc-m-setup"><div className="cc-screen cc-mn-screen">
+        <MenuScreen label="Your match in progress" items={items} draw={(ctx, a) => {
+          background(ctx, a);
+          if (!a) return;
+          plaque(ctx, a, ["Match In Progress"]);
+          lines.forEach((s, i) => { arrow(ctx, a, 16, 72 + 16 * i); menuText(ctx, a, s, 32, 72 + 16 * i, i > 0); });
+          opts.forEach(([, s], i) => { ball(ctx, a, 40, 160 + 16 * i); menuText(ctx, a, s, 60, 160 + 16 * i); });
+        }} />
+      </div><SetupHelp /></div>
+    );
+  }
+
+  const teamRows: SettingRow[] = [
+    { label: "First team", value: up(NAMES[teams[0]]), change: team(0) },
+    { label: "Second team", value: up(NAMES[teams[1]]), change: team(1) },
+    { label: "You play", value: side === "watch" ? "WATCH" : up(NAMES[teams[side]]), change: (d) => setSide(cycle([0, 1, "watch"] as const, side, d)) },
+    side === "watch"
+      ? { label: "Bat first", value: up(NAMES[teams[batFirst]]), change: () => setBatFirst(batFirst ? 0 : 1) }
+      : { label: "Bat first", value: "THE TOSS", dim: true, change: () => {} },
+    { label: "Venue", value: venue === "home" ? `HOME ${up(homeName)}` : up(NAMES[venue]), change: (d) => setVenue(cycle(venues, venue, d)) },
+    { label: "Pitch", value: pitch === "random" ? "THE VENUE'S" : up(PITCH_NAMES[pitch]), change: (d) => setPitch(cycle(pitches, pitch, d)) },
+    { label: "Weather", value: weather === "random" ? "THE VENUE'S" : up(WEATHER_NAMES[weather]), change: (d) => setWeather(cycle(weathers, weather, d)) },
+    { label: "Next", act: () => setPage("settings") },
+  ];
+  const setRows: SettingRow[] = [
+    { label: "Overs", value: overs ? `${overs} OVERS` : "UNLIMITED", change: (d) => setOvers(cycle(OVERS, overs, d)) },
+    { label: "Period", value: `${days} DAY`, change: (d) => setDays(cycle([1, 2, 3, 4, 5], days, d)) },
+    { label: "Innings", value: `${innings} INNINGS`, change: () => setInnings(innings === 1 ? 2 : 1) },
+    side === "watch"
+      ? { label: "Fielding", value: "AUTOMATIC", dim: true, change: () => {} }
+      : { label: "Fielding", value: humanField ? "MANUAL" : "AUTOMATIC", change: () => setHumanField(!humanField) },
+    { label: "Kits", value: coloured ? "COLOURED" : "WHITE", change: () => setColoured(!coloured) },
+    { label: "Level", value: up(LEVELS[difficulty]), change: (d) => setDifficulty(cycle([0, 1, 2], difficulty, d)) },
+    { label: "Start the match", act: start },
+    { label: "Back", act: () => setPage("teams") },
+  ];
+  const teamsPage = page !== "settings";
+  const rows = teamsPage ? teamRows : setRows;
+  const [lx, vx] = teamsPage ? [40, 152] : [80, 160];
+  // the buttons' names for the start row: "Start the match" (as the page's tests look it up)
+  const items = settingsItems(rows, lx).map((it, i) => (rows[i].label === "Start the match" ? { ...it, label: "Start the match" } : it));
   return (
-    <div className="cc-m-setup">
-      {saved && (
-        <section className="cc-panel cc-m-saved">
-          <h2>Your match in progress</h2>
-          <p className="cc-muted">{savedLine(saved)}</p>
-          <div className="cc-actions">
-            <button className="cc-btn cc-btn--primary" onClick={onResume}>Resume the match</button>
-            <button className="cc-btn" onClick={onDiscard}>Abandon it</button>
-          </div>
-        </section>
-      )}
-      <section className="cc-panel">
-        <h2>New match: {NAMES[teams[0]]} v {NAMES[teams[1]]}</h2>
-        <p className="cc-muted">The original's 13 teams of an international match, with their players and ratings, and all its match settings. A one-day match of 10 overs a side takes about 20 minutes; with unlimited overs it's a Test, with a clock, lunch, tea and close of play.</p>
-        <div className="cc-m-teams">{teamSelect(0, "First team")}<span className="cc-m-v">v</span>{teamSelect(1, "Second team")}</div>
-        <div className="cc-m-grid">
-          {seg("cc-side", "You play", side, setSide, [[0, NAMES[teams[0]]], [1, NAMES[teams[1]]], ["watch", "Watch the computer"]])}
-          {side === "watch"
-            ? seg("cc-first", "Batting first", batFirst, setBatFirst, [[0, NAMES[teams[0]]], [1, NAMES[teams[1]]]])
-            : <p className="cc-small cc-m-note">Batting first: decided by the toss.</p>}
-          {seg("cc-overs", "Overs a side", overs, setOvers, OVERS.map((o) => [o, o ? String(o) : "Unlimited"] as [number, string]))}
-          {seg("cc-days", "Period", days, setDays, [1, 2, 3, 4, 5].map((d) => [d, `${d} day${d > 1 ? "s" : ""}`] as [number, string]))}
-          {seg("cc-inn", "Innings", innings, setInnings, [[1, "1 each"], [2, "2 each"]])}
-          {seg("cc-kits", "Kits", coloured, setColoured, [[false, "White"], [true, "Coloured"]])}
-          {seg("cc-diff", "Level", difficulty, setDifficulty, [[0, "Easy"], [1, "Normal"], [2, "Hard"]])}
-          {side !== "watch" && (
-            <label className="cc-check cc-check--panel">
-              <input type="checkbox" checked={humanField} onChange={(e) => setHumanField(e.target.checked)} /> Field the ball yourself
-            </label>
-          )}
-        </div>
-        <div className="cc-m-teams">
-          <label className="cc-m-select"><span>Venue</span>
-            <select value={venue} onChange={(e) => setVenue(e.target.value === "home" ? "home" : Number(e.target.value))}>
-              <option value="home">{NAMES[teams[0]] && teams[0] < VENUES ? `Home: ${NAMES[teams[0]]}` : `Home: ${NAMES[0]}`}</option>
-              {NAMES.slice(0, VENUES).map((n, v) => <option key={v} value={v}>{n}</option>)}
-            </select></label>
-          <label className="cc-m-select"><span>Pitch</span>
-            <select value={pitch} onChange={(e) => setPitch(e.target.value === "random" ? "random" : Number(e.target.value))}>
-              <option value="random">The venue's chances</option>
-              {PITCH_NAMES.map((n, k) => <option key={k} value={k}>{n}</option>)}
-            </select></label>
-          <label className="cc-m-select"><span>Weather</span>
-            <select value={weather} onChange={(e) => setWeather(e.target.value === "random" ? "random" : Number(e.target.value))}>
-              <option value="random">The venue's chances</option>
-              {WEATHER_NAMES.map((n, k) => <option key={k} value={k}>{n}</option>)}
-            </select></label>
-        </div>
-        {!test && innings === 2 && <p className="cc-small">Two innings each with a limit of overs: as the original allows it.</p>}
-        <div className="cc-actions">
-          <button className="cc-btn cc-btn--primary" onClick={() => onStart({
-            ...DEFAULT_MATCH, teams, human: side === "watch" ? null : teams[side], batFirst: teams[batFirst], overs, days, innings, coloured, difficulty, humanField,
-            toss: side !== "watch", venue: venue === "home" ? undefined : venue, pitch: pitch === "random" ? undefined : pitch, weather: weather === "random" ? undefined : weather,
-            seed: seed ?? ((Date.now() & 0xffff) || 1),
-          })}>Start the match</button>
-        </div>
-      </section>
-    </div>
+    <div className="cc-m-setup"><div className="cc-screen cc-mn-screen">
+      <MenuScreen key={page} label={teamsPage ? "Match teams and venue" : "Current match settings"} items={items} start={teamsPage ? 0 : 6}
+        back={teamsPage ? undefined : () => setPage("teams")} draw={(ctx, a) => {
+          background(ctx, a);
+          if (!a) return;
+          plaque(ctx, a, teamsPage ? [`${NAMES[teams[0]]} v ${NAMES[teams[1]]}`, "Select Setting To Change"] : ["Current Match Settings", "Select Setting To Change"]);
+          drawSettings(ctx, a, rows.map((r) => (r.label === "Start the match" ? { ...r, label: "Start match" } : r)), lx, vx);
+          smallText(ctx, a, teamsPage ? "LEFT OR RIGHT CHANGES   Z PICKS" : "Z PICKS   X GOES BACK", 16, 210);
+        }} />
+    </div><SetupHelp /></div>
   );
 }
 
-function savedLine(s: SavedMatch): string {
+function SetupHelp() {
+  return (
+    <p className="cc-muted cc-m-help">The original's 13 international teams with their players and ratings, and all its match settings. Arrow keys move the hand and change a setting, <kbd>Z</kbd> or <kbd>Enter</kbd> picks; or tap a line. A one-day match of 10 overs a side takes about 20 minutes; with unlimited overs it's a Test, with a clock, lunch, tea and close of play.</p>
+  );
+}
+
+/** the match in progress, as lines for its screen */
+function savedLines(s: SavedMatch): string[] {
   const st = s.settings;
-  const kind = st.overs ? `${st.overs} overs a side` : `${st.days ?? 1}-day Test`;
   const [a, b] = st.teams ?? [0, 1];
-  const who = `${NAMES[a]} v ${NAMES[b]}, ${st.human !== null ? `you play ${NAMES[st.human]}` : "watching"}`;
-  const done = s.innings.map((c) => `${NAMES[c.team]} ${c.total}/${c.wickets}`).join(", ");
-  return `${kind}, ${who}${done ? ` · ${done}` : ""} · ${s.balls} balls bowled`;
+  return [
+    st.overs ? `${st.overs} OVERS A SIDE` : `${st.days ?? 1} DAY TEST`,
+    `${up(NAMES[a])} V ${up(NAMES[b])}`,
+    st.human !== null && st.human !== undefined ? `YOU PLAY ${up(NAMES[st.human])}` : "WATCHING",
+    ...s.innings.slice(-2).map((c) => `${up(NAMES[c.team])} ${c.total}${c.wickets >= 10 ? " ALL OUT" : "/" + c.wickets}`),
+  ].slice(0, 5);
 }
 
 // ---------------------------------------------------------------- play
@@ -211,6 +221,9 @@ function MatchPlay({ game: g, onQuit, onNew, demo }: { game: MatchGame; onQuit: 
   const [rain, setRain] = useState<{ from: number; to: number; at: number } | null>(null);
   const [replay, setReplay] = useState<{ out: boolean; at: number; colours: [number, number, boolean] } | null>(null);
   const [hud, setHud] = useState<Hud>(() => readHud(g, g.balls === 0 ? conditionsBanner(g) : null, []));
+  /** a menu screen is up: the keys are its, not the pad's */
+  const uiOpen = useRef(false);
+  uiOpen.current = !!menu || !!hud.result;
 
   const press = useCallback((bits: number) => { pressedRef.current |= bits & ~heldRef.current; heldRef.current |= bits; }, []);
   const release = useCallback((bits: number) => { heldRef.current &= ~bits; }, []);
@@ -218,7 +231,7 @@ function MatchPlay({ game: g, onQuit, onNew, demo }: { game: MatchGame; onQuit: 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.("input, select, textarea, dialog")) return;
-      if (KEYS[e.code] !== undefined) { e.preventDefault(); if (!e.repeat) press(KEYS[e.code]); }
+      if (KEYS[e.code] !== undefined) { if (uiOpen.current) return; e.preventDefault(); if (!e.repeat) press(KEYS[e.code]); }
       else if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); holdUntil.current = 0; }
       else if (e.code === "KeyP" || e.code === "Escape") { setMenu((v) => (v ? "" : "pause")); }
     };
@@ -350,36 +363,22 @@ function MatchPlay({ game: g, onQuit, onNew, demo }: { game: MatchGame; onQuit: 
           )}
           {rain && !quick && <RainScene rain={rain} onDone={() => setRain(null)} />}
           {replay && !quick && !rain && <ReplayScene replay={replay} onDone={() => setReplay(null)} />}
-          {banner && !quick && !result && !rain && !replay && (
+          {banner && !quick && !result && !rain && !replay && !menu && (
             <BannerBox banner={banner} />
           )}
-          {result && (
-            <div className="cc-overlay">
-              <p className="cc-overlay-title">{resultText(g, result)}</p>
-              <p className="cc-overlay-text">{[...g.innings].map((c) => `${NAMES[c.team]} ${c.total}${c.wickets < 10 ? "/" + c.wickets : ""}`).join(" · ")}</p>
-              <div className="cc-actions">
-                <button className="cc-btn cc-btn--primary" onClick={() => setMenu("card")}>Scorecard</button>
-                <button className="cc-btn" onClick={() => { store(null); onNew(); }}>New match</button>
-              </div>
-            </div>
-          )}
+          {result && menu !== "card" && <ResultScreen g={g} result={result} onCard={() => setMenu("card")} onNew={() => { store(null); onNew(); }} />}
           {question && !auto && !quick && <QuestionBox g={g} q={question} onDone={() => settle(performance.now(), false)} />}
-          {menu === "pause" && (
-            <div className="cc-overlay" role="dialog" aria-label="Pause menu">
-              <p className="cc-overlay-title">Paused</p>
-              <div className="cc-m-menu">
-                <button className="cc-btn cc-btn--primary" onClick={() => setMenu("")}>Resume</button>
-                <button className="cc-btn" onClick={() => setMenu("card")}>Scorecard</button>
-                {canChange && <button className="cc-btn" onClick={() => setMenu("bowler")}>Change next bowler</button>}
-                {canDeclare && <button className="cc-btn" onClick={() => { g.declare(); setMenu(""); }}>Declare (at the end of this over)</button>}
-                {humanSide && <button className="cc-btn" onClick={() => { toggleAuto(); setMenu(""); }}>{auto ? "Auto play off: back to you" : "Auto play: watch the computer play for you"}</button>}
-                <button className="cc-btn" onClick={() => { g.auto = true; setAuto(true); setQuick(true); setMenu(""); }}>Auto play quick: to the result</button>
-                <button className="cc-btn" onClick={() => { if (window.confirm("Abandon this match?")) onQuit(); }}>Abandon the match</button>
-              </div>
-            </div>
-          )}
+          {menu === "pause" && <PauseMenu onClose={() => setMenu("")} options={[
+            { label: "Resume", text: "CONTINUE", act: () => setMenu("") },
+            { label: "Scorecard", text: "SCORECARD", act: () => setMenu("card") },
+            ...(canChange ? [{ label: "Change next bowler", text: "CHG BOWLER", act: () => setMenu("bowler") }] : []),
+            ...(canDeclare ? [{ label: "Declare (at the end of this over)", text: "DECLARE", act: () => { g.declare(); setMenu(""); } }] : []),
+            ...(humanSide ? [{ label: auto ? "Auto play off: back to you" : "Auto play: watch the computer play for you", text: auto ? "AUTO OFF" : "AUTO PLAY", act: () => { toggleAuto(); setMenu(""); } }] : []),
+            { label: "Auto play quick: to the result", text: "QUICK PLAY", act: () => { g.auto = true; setAuto(true); setQuick(true); setMenu(""); } },
+            { label: "Abandon the match", text: "ABANDON", act: () => { if (window.confirm("Abandon this match?")) onQuit(); } },
+          ]} />}
           {menu === "bowler" && <BowlerPicker g={g} onDone={() => setMenu("")} />}
-          {menu === "card" && <Scorecards g={g} onClose={() => setMenu(result ? "" : "pause")} />}
+          {menu === "card" && <CardScreens g={g} onClose={() => setMenu(result ? "" : "pause")} />}
         </div>
 
         {humanSide && !auto && <TouchPad press={press} release={release} bowling={bowling} />}
@@ -470,6 +469,15 @@ function timeText(min: number): string {
   return `${h > 12 ? h - 12 : h}:${mm}${h >= 12 ? "pm" : "am"}`;
 }
 
+/** the banner's lines must fit its box (208 px): the headline in the 8 px panel font (24 characters), the
+ *  detail in the proportional font (196 px). Each takes the first of its wordings that fits. The fonts
+ *  have no commas, dashes or slashes, so the texts don't use them. */
+const head = (...c: string[]) => c.find((t) => t.length <= 24) ?? c[c.length - 1].slice(0, 24);
+const sub = (...c: string[]) => c.find((t) => hudTextWidth(t) <= 196) ?? c[c.length - 1];
+const plain = (t: string) => t.replace(/,/g, "");
+const abbr = (t: Team) => teamAbbr(NAMES[t]);
+const score = (total: number, wkts: number) => (wkts >= 10 ? `${total} all out` : `${total} for ${wkts}`);
+
 function bannerFor(g: MatchGame, e: MatchEvent): Banner | null {
   const m = g.m;
   switch (e.kind) {
@@ -477,18 +485,27 @@ function bannerFor(g: MatchGame, e: MatchEvent): Banner | null {
       if (e.ball.wicket) return null;
       if (e.ball.wide) return { text: "Wide", tone: "plain" };
       return { text: e.ball.runs === 0 ? "No run" : `${e.ball.runs} run${e.ball.runs > 1 ? "s" : ""}`, tone: e.ball.runs >= 4 ? "good" : "plain" };
-    case "wicket": { const c = scorecard(m); return { text: HOW[e.how] ?? "Out!", sub: `${NAMES[c.team]} ${c.total}/${c.wickets}`, tone: "bad" }; }
-    case "overEnd": { const c = scorecard(m); return { text: "End of the over", sub: `${NAMES[c.team]} ${c.total}/${c.wickets} after ${c.overs}`, tone: "plain" }; }
-    case "inningsEnd": { const c = g.innings[g.innings.length - 1]; return c ? { text: c.wickets >= 10 ? `${NAMES[c.team]} all out for ${c.total}` : `${NAMES[c.team]} ${c.total}/${c.wickets}`, sub: `${c.overs} overs`, tone: "big" } : null; }
-    case "interval": return { text: e.which === "lunch" ? "Break for lunch" : "Break for tea", sub: `Play will resume at ${timeText(m.rw(0xbf0a))}`, tone: "big" };
-    case "dayEnd": return { text: `Close of play, day ${e.day + 1}`, sub: `Play resumes tomorrow at ${timeText(m.rw(0xbf0a))}`, tone: "big" };
-    case "rain": return { text: "Rain stops play", sub: `Play resumes at ${timeText(m.rw(0xbf0a))}`, tone: "big" };
-    case "declared": { const c = scorecard(m); return { text: `${NAMES[c.team]} declare`, sub: `at ${c.total}/${c.wickets}`, tone: "big" }; }
-    case "lastDayEnd": return { text: "Stumps on the last day", sub: "Match drawn, innings incomplete", tone: "big" };
+    case "wicket": { const c = scorecard(m); return { text: HOW[e.how] ?? "Out!", sub: sub(`${NAMES[c.team]} ${score(c.total, c.wickets)}`, `${abbr(c.team)} ${score(c.total, c.wickets)}`), tone: "bad" }; }
+    case "overEnd": {
+      const c = scorecard(m);
+      return { text: "End of the over", sub: sub(`${NAMES[c.team]} ${score(c.total, c.wickets)} after ${c.overs}`, `${abbr(c.team)} ${score(c.total, c.wickets)} after ${c.overs}`, `${abbr(c.team)} ${score(c.total, c.wickets)}`), tone: "plain" };
+    }
+    case "inningsEnd": {
+      const c = g.innings[g.innings.length - 1];
+      if (!c) return null;
+      const out = c.wickets >= 10;
+      return { text: out ? head(`${NAMES[c.team]} all out for ${c.total}`, `${abbr(c.team)} all out for ${c.total}`) : head(`${NAMES[c.team]} ${c.total} for ${c.wickets}`, `${abbr(c.team)} ${c.total} for ${c.wickets}`), sub: `${c.overs} overs`, tone: "big" };
+    }
+    case "interval": { const t = timeText(m.rw(0xbf0a)); return { text: e.which === "lunch" ? "Break for lunch" : "Break for tea", sub: sub(`Play will resume at ${t}`, `Play resumes at ${t}`), tone: "big" }; }
+    case "dayEnd": { const t = timeText(m.rw(0xbf0a)); return { text: `Close of play day ${e.day + 1}`, sub: sub(`Play resumes tomorrow at ${t}`, `Resumes tomorrow at ${t}`, `Tomorrow at ${t}`), tone: "big" }; }
+    case "rain": { const t = timeText(m.rw(0xbf0a)); return { text: "Rain stops play", sub: sub(`Play resumes at ${t}`, `Resumes at ${t}`), tone: "big" }; }
+    case "declared": { const c = scorecard(m); return { text: head(`${NAMES[c.team]} declare`, `${abbr(c.team)} declare`), sub: `at ${score(c.total, c.wickets)}`, tone: "big" }; }
+    case "lastDayEnd": return { text: "Stumps on the last day", sub: sub("Match drawn: innings incomplete", "Match drawn"), tone: "big" };
     case "toss": {
       const [ta, tb] = g.settings.teams ?? [0, 1];
       const w = e.winner === 0 ? ta : tb, bats = e.batFirst === 0 ? ta : tb;
-      return { text: `${NAMES[w]} win the toss`, sub: `${e.heads ? "Heads" : "Tails"} · ${NAMES[w]} ${bats === w ? "bat" : "bowl"} first`, tone: "big" };
+      const coin = e.heads ? "Heads" : "Tails", choice = bats === w ? "bat" : "bowl";
+      return { text: head(`${NAMES[w]} win the toss`, `${abbr(w)} win the toss`), sub: sub(`${coin}: ${NAMES[w]} ${choice} first`, `${coin}: ${abbr(w)} ${choice} first`, `${coin}: they ${choice} first`), tone: "big" };
     }
     default: return null;
   }
@@ -497,10 +514,10 @@ function bannerFor(g: MatchGame, e: MatchEvent): Banner | null {
 /** the original's weather screen: venue, pitch, weather, the chance of rain */
 function conditionsBanner(g: MatchGame): Banner {
   const m = g.m;
-  const venue = m.rw(0xbe88);
+  const venue = NAMES[m.rw(0xbe88)] ?? NAMES[0], pitch = plain(PITCH_NAMES[m.rw(MATCH + 0x22)] ?? ""), weather = plain(WEATHER_NAMES[m.rw(MATCH + 0x24)] ?? ""), rain = rainChance(m);
   return {
-    text: `${NAMES[venue] ?? NAMES[0]}: ${PITCH_NAMES[m.rw(MATCH + 0x22)] ?? ""} pitch`,
-    sub: `${WEATHER_NAMES[m.rw(MATCH + 0x24)] ?? ""} · ${rainChance(m)} percent chance of rain`, tone: "big",
+    text: head(`${venue}: ${pitch} pitch`, `${venue}: ${pitch}`, `${pitch} pitch`),
+    sub: sub(`${weather}: ${rain} percent chance of rain`, `${weather}: rain ${rain} percent`, `${rain} percent chance of rain`, `Rain ${rain} percent`), tone: "big",
   };
 }
 
@@ -683,34 +700,101 @@ function BowlerPicker({ g, onDone }: { g: MatchGame; onDone: () => void }) {
   );
 }
 
-function Scorecards({ g, onClose }: { g: MatchGame; onClose: () => void }) {
+// ---------------------------------------------------------------- the original's in-game menu, scorecards, result
+
+interface PauseOption { label: string; text: string; act: () => void }
+/** the pause menu as the original's in-game menu: the box over the bottom of the game, "SELECT AN OPTION",
+ *  two columns of options with ball bullets, the hand */
+function PauseMenu({ options, onClose }: { options: PauseOption[]; onClose: () => void }) {
+  const rows = Math.ceil(options.length / 2);
+  const top = H - 32 - 16 * rows;
+  const pos = (i: number): [number, number, number] => { const col = i < rows ? 0 : 1; return [col, col ? 164 : 36, top + 32 + 16 * (i % rows)]; };
+  const items: MenuItem[] = options.map((o, i) => { const [col, bx, y] = pos(i); return { label: o.label, x: bx - 4, y, w: 124, h: 16, at: [bx, y], act: o.act, col }; });
+  return (
+    <MenuScreen full={false} label="Pause menu" items={items} back={onClose} draw={(ctx, a) => {
+      if (!a) { ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(24, top, 272, H - top); return; }
+      menuBox(ctx, a, 24, top, 272, H - top + 16);
+      menuText(ctx, a, "SELECT AN OPTION", 32, top + 8, true);
+      options.forEach((o, i) => { const [, bx, y] = pos(i); ball(ctx, a, bx, y); menuText(ctx, a, o.text, bx + 20, y, true); });
+    }} />
+  );
+}
+
+/** "G.P.THORPE" → "THORPE": the card's status column names the fielders by surname, as the original's */
+const surname = (n?: string) => (n ?? "").split(".").pop() ?? "";
+const STATUS = (b: BatLine) => b.how === "not out" ? "NOT OUT" : b.how === "caught" ? `C ${surname(b.catcher)} B ${surname(b.bowler)}` : b.how === "bowled" ? `B ${surname(b.bowler)}` : b.how === "lbw" ? `LBW B ${surname(b.bowler)}` : b.how === "run out" ? "RUN OUT" : "";
+
+/** the scorecards in the original's look: for each innings the batting card ("Player / Status / Runs") and
+ *  the bowling statistics ("Player / Overs / Mdns / Runs / Wkts"); left / right turns the page */
+function CardScreens({ g, onClose }: { g: MatchGame; onClose: () => void }) {
   const cards = [...g.innings];
   if (!g.over && g.m.rw(MATCH + 0x2c) >= cards.length) cards.push(scorecard(g.m));
-  const [tab, setTab] = useState(cards.length - 1);
-  const c = cards[Math.max(0, Math.min(tab, cards.length - 1))];
+  const pages = cards.flatMap((c, i) => [{ c, i, bowl: false }, { c, i, bowl: true }]);
+  const [p, setP] = useState(Math.max(0, pages.length - 2));
+  const page = pages[Math.min(p, pages.length - 1)];
+  const [ta, tb] = g.settings.teams ?? [0, 1];
+  const prev = () => setP((x) => Math.max(0, x - 1)), next = () => setP((x) => Math.min(pages.length - 1, x + 1));
+  const opts: [string, string, number, () => void][] = [["Previous page", "PREV", 16, prev], ["Close", "OKAY", 132, onClose], ["Next page", "NEXT", 236, next]];
+  const items: MenuItem[] = opts.map(([label, , x, act], i) => ({ label, x: x - 4, y: 207, w: 80, h: 17, at: [x, 208], act, col: i, change: (d: 1 | -1) => (d > 0 ? next() : prev()) }));
   return (
-    <div className="cc-overlay cc-m-card" role="dialog" aria-label="Scorecard">
-      <div className="cc-m-tabs">{cards.map((x, i) => <button key={i} className={`cc-btn cc-btn--small${i === tab ? " cc-m-on" : ""}`} onClick={() => setTab(i)}>{NAMES[x.team]} {inningsName(i)}</button>)}</div>
-      {c && (
-        <div className="cc-m-cardbody">
-          <table>
-            <thead><tr><th>{NAMES[c.team]}</th><th></th><th>R</th><th>B</th></tr></thead>
-            <tbody>
-              {c.batting.filter((b) => b.how !== "dnb").map((b, i) => (
-                <tr key={i}><td>{b.name}</td><td className="cc-muted">{b.how === "not out" ? "not out" : b.how === "caught" ? `c ${b.catcher} b ${b.bowler}` : b.how === "bowled" ? `b ${b.bowler}` : b.how === "lbw" ? `lbw b ${b.bowler}` : "run out"}</td><td>{b.runs}</td><td>{b.balls}</td></tr>
-              ))}
-              <tr><td>Extras</td><td className="cc-muted">w {c.extras.wides}, lb {c.extras.legByes}, b {c.extras.byes}</td><td>{c.extras.wides + c.extras.legByes + c.extras.byes}</td><td></td></tr>
-              <tr className="cc-m-totalrow"><td>Total</td><td className="cc-muted">{c.wickets >= 10 ? "all out" : `${c.wickets} wickets`}, {c.overs} overs</td><td>{c.total}</td><td></td></tr>
-            </tbody>
-          </table>
-          <table>
-            <thead><tr><th>Bowling</th><th>O</th><th>M</th><th>R</th><th>W</th></tr></thead>
-            <tbody>{c.bowling.map((b, i) => <tr key={i}><td>{b.name}</td><td>{b.overs}</td><td>{b.maidens}</td><td>{b.runs}</td><td>{b.wickets}</td></tr>)}</tbody>
-          </table>
-          {c.fallOfWickets.length > 0 && <p className="cc-muted">Fall of wickets: {c.fallOfWickets.map((r, i) => `${r}-${i + 1}`).join(", ")}</p>}
-        </div>
-      )}
-      <button className="cc-btn" onClick={onClose}>Close</button>
-    </div>
+    <MenuScreen label="Scorecard" items={items} start={1} back={onClose} className="cc-mn--card" draw={(ctx, a) => {
+      background(ctx, a);
+      if (!a || !page) return;
+      const { c, i, bowl } = page;
+      const fielding = c.team === ta ? tb : ta;
+      if (!bowl) {
+        plaque(ctx, a, [`${up(NAMES[c.team])} ${inningsName(i).replace(/^./, (x) => x.toUpperCase())}`], true);
+        ctx.drawImage(a.barBat, 16, 47);
+        c.batting.slice(0, 11).forEach((b, k) => {
+          const y = 68 + 12 * k, played = b.how !== "dnb";
+          smallText(ctx, a, b.name.slice(0, 13), 16, y, !played);
+          if (played) { smallText(ctx, a, STATUS(b).slice(0, 20), 120, y); smallRight(ctx, a, String(b.runs), 304, y); }
+        });
+        const ex = c.extras.wides + c.extras.legByes + c.extras.byes;
+        smallText(ctx, a, `EXTRAS ${ex}   ${c.overs} OVERS`, 16, 198, true);
+        smallRight(ctx, a, `TOTAL ${c.total}${c.wickets >= 10 ? "" : c.wickets ? ` FOR ${c.wickets}` : ""}`, 304, 198);
+      } else {
+        plaque(ctx, a, [`${up(NAMES[fielding])} bowling statistics`], true);
+        ctx.drawImage(a.barBowl, 24, 63);
+        c.bowling.slice(0, 9).forEach((b, k) => {
+          const y = 84 + 12 * k;
+          smallText(ctx, a, b.name.slice(0, 13), 24, y);
+          smallRight(ctx, a, b.overs, 168, y); smallRight(ctx, a, String(b.maidens), 208, y);
+          smallRight(ctx, a, String(b.runs), 248, y); smallRight(ctx, a, String(b.wickets), 288, y);
+        });
+        if (c.fallOfWickets.length) smallText(ctx, a, `FOW ${c.fallOfWickets.map((r, k) => `${r}-${k + 1}`).join(" ")}`.slice(0, 36), 16, 198, true);
+      }
+      opts.forEach(([, s, x], k) => {
+        const off = (k === 0 && p === 0) || (k === 2 && p === pages.length - 1);
+        ball(ctx, a, x, 208); menuText(ctx, a, s, x + 20, 208, !off);
+      });
+    }} />
+  );
+}
+
+/** the end of the match as the original's message screen: "END OF THE MATCH", the innings, the result */
+function ResultScreen({ g, result, onCard, onNew }: { g: MatchGame; result: MatchResult; onCard: () => void; onNew: () => void }) {
+  const [ta, tb] = g.settings.teams ?? [0, 1];
+  const text = resultText(g, result);
+  const lines = [...g.innings].map((c) => `${up(NAMES[c.team])} ${c.total}${c.wickets >= 10 ? " ALL OUT" : "/" + c.wickets}`);
+  const ry = 96 + 16 * lines.length + 16;
+  const oy = Math.min(200, ry + 32);
+  const items: MenuItem[] = [
+    { label: "Scorecard", x: 32, y: oy, w: 120, h: 16, at: [36, oy], act: onCard, col: 0 },
+    { label: "New match", x: 160, y: oy, w: 120, h: 16, at: [164, oy], act: onNew, col: 1 },
+  ];
+  return (
+    <MenuScreen label="The result" items={items} draw={(ctx, a) => {
+      background(ctx, a);
+      if (!a) return;
+      plaque(ctx, a, [`${NAMES[ta]} v ${NAMES[tb]}`, ""]);
+      arrow(ctx, a, 16, 72); menuText(ctx, a, "END OF THE MATCH", 32, 72);
+      lines.forEach((s, i) => { arrow(ctx, a, 16, 96 + 16 * i); menuText(ctx, a, s, 32, 96 + 16 * i, true); });
+      arrow(ctx, a, 16, ry); menuText(ctx, a, text.slice(0, 34), 32, ry);
+      ball(ctx, a, 36, oy); menuText(ctx, a, "SCORECARD", 56, oy, true);
+      ball(ctx, a, 164, oy); menuText(ctx, a, "NEW MATCH", 184, oy, true);
+    }}>
+      <p className="cc-sr" role="status">{text}</p>
+    </MenuScreen>
   );
 }

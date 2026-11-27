@@ -111,12 +111,18 @@ await shot(page, "starfall-result-desktop");
 // Console Cricket (console/cricket branch): a match (setup, play with the computer playing for you,
 // the pause menu, the scorecard, auto play quick to the result), then the nets
 await page.goto(BASE + "/console/cricket?cc-match-demo&cc-seed=7", { waitUntil: "networkidle" });
-await page.getByRole("button", { name: "Start the match" }).waitFor({ timeout: 30000 });
-// two of the other teams, coloured kits
-await page.getByLabel("First team").selectOption({ label: "Sri Lanka" });
-await page.getByLabel("Second team").selectOption({ label: "West Indies" });
-await page.locator("label", { hasText: "Coloured" }).click();
+// the setup in the original's look (two settings screens): two of the other teams, coloured kits
+const ccCycle = async (name, want) => {
+  const b = page.getByRole("button", { name: new RegExp(`^${name}:`) });
+  await b.waitFor({ timeout: 30000 });
+  for (let i = 0; i < 14 && !(await b.getAttribute("aria-label")).includes(want); i++) await b.click();
+};
+await ccCycle("First team", "SRI LANKA");
+await ccCycle("Second team", "WEST INDIES");
 await shot(page, "cricket-match-setup-desktop");
+await page.getByRole("button", { name: "Next" }).click();
+await ccCycle("Kits", "COLOURED");
+await shot(page, "cricket-match-settings-desktop");
 await page.getByRole("button", { name: "Start the match" }).click();
 await page.waitForTimeout(9000);
 await shot(page, "cricket-match-play-desktop", false);
@@ -129,6 +135,8 @@ await page.getByRole("button", { name: "Pause menu" }).click();
 await shot(page, "cricket-match-pause-desktop", false);
 await page.getByRole("button", { name: "Scorecard" }).first().click();
 await shot(page, "cricket-match-scorecard-desktop", false);
+await page.keyboard.press("ArrowRight"); // the next page: the bowling figures
+await shot(page, "cricket-match-bowling-desktop", false);
 await page.getByRole("button", { name: "Close" }).click();
 await page.getByRole("button", { name: "Auto play quick: to the result" }).click();
 await page.getByText(/ win by | is a tie| is drawn/).waitFor({ timeout: 240000 });
@@ -204,9 +212,11 @@ if (overflow > 0) throw new Error(`Starfall page is ${overflow}px wider than a 3
 await endRun(page);
 await shot(page, "starfall-result-mobile");
 await page.goto(BASE + "/console/cricket?cc-match-demo&cc-seed=7", { waitUntil: "networkidle" });
-await page.getByRole("button", { name: "Start the match" }).waitFor({ timeout: 30000 });
+await page.getByRole("button", { name: "Next" }).waitFor({ timeout: 30000 });
 const mOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 if (mOverflow > 0) throw new Error(`Cricket match setup is ${mOverflow}px wider than a 390px phone screen`);
+await shot(page, "cricket-match-setup-mobile");
+await page.getByRole("button", { name: "Next" }).click();
 await page.getByRole("button", { name: "Start the match" }).click();
 await page.waitForTimeout(6000);
 await shot(page, "cricket-match-mobile");
