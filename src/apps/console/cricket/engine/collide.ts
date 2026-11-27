@@ -275,6 +275,7 @@ export function deadBall(m: Ram): void {
 function wicketGiven(m: Ram): void {
   m.ww(0xe578, 1); m.ww(0xe57e, 0); m.ww(0xe57c, 3); m.ww(0xe57a, 2);
   if (m.rw(0xcce0) === 0) m.ww(0xd28a, 2); // sub_044226
+  m.sfx?.(m.rw(0xbee2) === 3 ? 2 : 0x11); // $048478 / $04848C ...: bowled 2, else 17
 }
 
 /** $048D00: the ball hit the batsman (body or pads). LBW check, then deflection. */
@@ -300,6 +301,7 @@ export function hitBatsman(m: Ram, entry: number, obj: number): void {
     return;
   }
   deflect(m, entry, obj);
+  m.sfx?.(7); // $048D88: off the pads or body
   if (m.rw(0x860c) < 0) m.ww(0x860c, 8);
 }
 
@@ -336,6 +338,7 @@ export function stumpsAftermath(m: Ram): void {
     wicketGiven(m);
   }
   m.ww(0x8606, 0);
+  m.sfx?.(5); // the stumps are knocked (sub_00F1F4's $00F316)
   const row = 0xf322 + 8 * m.rw(0xbf26);
   m.ww(0xbf24, ROM.rw(row));
   if (ROM.rw(row + 2) !== 0) bail(m, 0xbf36, -0xe, 0, -1, -1);

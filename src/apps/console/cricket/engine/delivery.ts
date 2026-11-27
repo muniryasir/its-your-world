@@ -89,6 +89,7 @@ export function newDeliverySetup(m: Ram, ctx: Context): void {
 export function crowdNoise(m: Ram): void {
   m.ww(0xfc40, 1);
   m.ww(0xfc42, (rngNextAt(m) & 0x3f) + 0x25);
+  m.sfx?.(4); // the crowd (a loop); -4 stops it (sub_004C8A)
 }
 
 // ---------------------------------------------------------------- the computer's aim

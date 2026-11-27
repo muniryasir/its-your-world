@@ -54,6 +54,7 @@ export function ballStep(m: Ram, onFirstBounce: () => void): void {
     m.ww(0x86b8, 0);
     m.ww(0x86ba, 0);
     m.wb(0xe564, 0xff);
+    m.sfx?.(0x18); // $0487EE: the bounce
     return;
   }
   if (phase === 2) {
@@ -72,6 +73,7 @@ export function ballStep(m: Ram, onFirstBounce: () => void): void {
     m.ww(0x86bc, -1);
     m.ww(0x86b8, 0);
     m.ww(0x86ba, 0);
+    m.sfx?.(0x18); // $048878: a bounce
     if (m.rl(0xe5ac) <= 0x8000) {
       m.aw(0xe5a2, 1);
       m.aw(0xe936, 1);

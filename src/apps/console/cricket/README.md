@@ -98,7 +98,7 @@ pitch overlay with the runners' icons. All placed by the original's own display 
 | `traces/` | Recorded deliveries from the original (`*.json.gz`; `bowl_*` = you bowl), fielding views (`traces/field`) and hand-overs to the fielding view (`traces/hand`). |
 | `tools/` | The fidelity checks and the trace/start-state tools (below). |
 
-## Sound (phase 6 part G: G4 left)
+## Sound (phase 6 part G)
 
 The original's sounds, recorded from the emulator (the Mega Drive's FM/PSG driver isn't rebuilt): each Z80 sound
 id was sent through the game's own sound queue from a quiet title screen and recorded (`art/sound/`, MP3, list in
@@ -126,7 +126,18 @@ On the page (`sound.ts`, G3): a Web Audio player, files fetched and decoded on f
 page header (Sound on / off, kept in the browser as `cc-sound-muted`). Browsers allow sound only after a key
 press or a touch, so it starts then. Played so far: the title music on the setup screens (it repeats with a 2 s
 crossfade: the recording has no exact loop point), the venue's track on the end-of-match screen, and the menu
-sounds on every menu screen (19 the hand moves, 21 pick or change, 22 back). Next: the match's events (G4).
+sounds on every menu screen (19 the hand moves, 21 pick or change, 22 back).
+
+In the match (G4) the engine asks for each effect where the original calls `sub_004CB8`: `Ram.sfx` (a callback,
+null in the checks, never read by the engine) at the ported call sites: the bounce (`ball.ts`), bat meets ball
+(`batsman.ts`), the stumps knocked, off the pads, the wicket given (`collide.ts`), into a close fielder's hands
+(`fielders.ts`), into the hands, picked up, caught, dropped, a run made, a four or six, the fielding view ending on
+a wicket (`fielding.ts`), the crowd loop at each delivery and its stop (`delivery.ts`, `match.ts`). The page plays
+them (`Match.tsx`), runs the crowd-swell timer (sub_004C54) in 50 Hz frames of real time, and plays the venue's
+track at the start, at each over's or innings' end and on the result screen, stopped by the next delivery. Not
+played: the menu sound the original makes before each run-up, the milestone celebration's sound (its id is picked
+at run time), the odd `move.w $3.w` call in sub_03849E. Nothing plays in quick auto play (as the original with
+$E982 set).
 
 ## Fidelity checks
 

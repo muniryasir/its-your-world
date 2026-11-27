@@ -760,6 +760,7 @@ export function contact(m: Ram, ctx: Context): boolean {
 }
 
 function afterContact(m: Ram): true {
+  m.sfx?.(0xc); // bat meets ball ($045ADE, $045B62, $045BA6, $045C8E: each contact path)
   if (m.rw(0xe5a2) < 2) m.ww(0xe5a2, 2);
   m.ww(0xc736, m.rw(0xe5b4));
   m.ww(0xc738, m.rw(0xe5bc));

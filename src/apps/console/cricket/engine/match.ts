@@ -259,7 +259,7 @@ export function afterBall(m: Ram): BallSummary {
 }
 
 /** sub_004C8A: stop the crowd sound */
-function crowdQuiet(m: Ram): void { if (m.rw(0xe982) === 0) m.ww(0xfc40, 0); }
+function crowdQuiet(m: Ram): void { if (m.rw(0xe982) === 0) { m.ww(0xfc40, 0); m.sfx?.(-4); } }
 
 /** The wicket's bookkeeping ($DF72-$DF82): fall of wicket, wickets, how out */
 function wicketFallen(m: Ram): void {

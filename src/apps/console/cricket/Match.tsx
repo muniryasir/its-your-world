@@ -17,7 +17,7 @@ import rainCovers from "./art/rain-covers.png";
 import { getArt, matchColours } from "./art";
 import { RUNOUT } from "./art/atlas";
 import { drawBanner, teamAbbr, hudTextWidth } from "./hud";
-import { music, stopMusic, venueTrack } from "./sound";
+import { music, stopMusic, venueTrack, fx, stopFx } from "./sound";
 import { MenuScreen, background, plaque, menuText, smallText, smallRight, arrow, ball, menuBox, settingsItems, drawSettings, H } from "./menus";
 import type { MenuItem, SettingRow } from "./menus";
 
@@ -227,10 +227,27 @@ function MatchPlay({ game: g, onQuit, onNew, demo }: { game: MatchGame; onQuit: 
   /** a menu screen is up: the keys are its, not the pad's */
   const uiOpen = useRef(false);
   uiOpen.current = !!menu || !!hud.result;
-  // the venue's track on the end-of-match screen (as on the original's screens between overs)
+  // the original's sounds: the engine asks for them where the original calls sub_004CB8 (Ram.sfx); the crowd
+  // loop starts with each delivery (4) and stops at a wicket or the over's end (-4); the crowd swells on the
+  // original's timer (sub_004C54); the venue's track plays at the start, at each over's end and on the
+  // end-of-match screen, and stops when the next delivery starts (as sub_004B92 does). Nothing in quick play.
+  const quickRef = useRef(false);
+  quickRef.current = quick;
+  const swell = useRef(-1);
+  const venueMusic = () => music(venueTrack(g.m.rw(0xbe88)));
+  useEffect(() => {
+    g.m.sfx = (id) => {
+      if (quickRef.current) return;
+      if (id === -4) { stopFx(4); swell.current = -1; }
+      else if (id === 4) { stopMusic(); fx(4); swell.current = g.m.rw(0xfc42); }
+      else fx(id === 0x19 ? 5 : id); // the table's entry 25 plays Z80 sound 5
+    };
+    if (g.balls === 0 && !g.over) venueMusic();
+    return () => { g.m.sfx = null; stopFx(4); stopMusic(); };
+  }, [g]);
+  useEffect(() => { if (quick) { stopFx(4); stopMusic(); swell.current = -1; } }, [quick]);
   const ended = !!hud.result;
-  useEffect(() => { if (ended) music(venueTrack(g.m.rw(0xbe88))); }, [ended]);
-  useEffect(() => stopMusic, []);
+  useEffect(() => { if (ended) { stopFx(4); venueMusic(); } }, [ended]);
 
   const press = useCallback((bits: number) => { pressedRef.current |= bits & ~heldRef.current; heldRef.current |= bits; }, []);
   const release = useCallback((bits: number) => { heldRef.current &= ~bits; }, []);
@@ -259,6 +276,7 @@ function MatchPlay({ game: g, onQuit, onNew, demo }: { game: MatchGame; onQuit: 
         if (!banner) { banner = b; hold = 700; }
       } else if (b) { banner = b; hold = Math.max(hold, e.kind === "wicket" || e.kind === "overEnd" ? 1500 : 2600); }
       if (e.kind === "overEnd" || e.kind === "inningsStart") overBalls.current = [];
+      if ((e.kind === "overEnd" || e.kind === "inningsEnd") && !quickMode && !g.over) { stopFx(4); swell.current = -1; venueMusic(); }
       if (e.kind === "replay" && !quickMode && getArt()) {
         setReplay({ out: e.out, at: now, colours: matchColours(g.m) });
         hold = Math.max(hold, REPLAY_MS);
@@ -282,11 +300,12 @@ function MatchPlay({ game: g, onQuit, onNew, demo }: { game: MatchGame; onQuit: 
   }, [hud.question, auto, quick, g, settle]);
 
   useEffect(() => {
-    let raf = 0, last = performance.now(), acc = 0, balls = g.balls;
+    let raf = 0, last = performance.now(), acc = 0, balls = g.balls, swellMs = 0, swellAt = last;
     const ctx = canvasRef.current!.getContext("2d")!;
     let lastView: View | null = null;
     const frame = (now: number) => {
       acc += Math.min(250, now - last);
+      swellAt = last;
       last = now;
       if (quick) {
         // quick auto play: no drawing, as many balls as fit in a slice of the frame
@@ -315,6 +334,12 @@ function MatchPlay({ game: g, onQuit, onNew, demo }: { game: MatchGame; onQuit: 
           }
         }
         if (acc > LIVE_TICK_MS) acc = 0;
+        // sub_004C54 (once a frame in the original): a crowd swell when the timer runs out, then 150 to 405
+        // frames to the next; counted in 50 Hz frames of real time (the page runs some ticks faster)
+        swellMs += Math.min(250, now - swellAt);
+        for (; swellMs >= 20; swellMs -= 20) {
+          if (swell.current >= 0 && --swell.current < 0) { fx(0xf); swell.current = 0x96 + ((Math.random() * 256) | 0); }
+        }
         if (g.balls !== balls || g.question || g.over) { balls = g.balls; settle(now, false); }
       } else acc = 0;
       if (!quick && g.delivery) {

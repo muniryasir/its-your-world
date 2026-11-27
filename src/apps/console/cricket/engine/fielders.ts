@@ -354,6 +354,7 @@ function fielderTick(m: Ram, f: number): void {
       if ((m.rb(f + 0x11f) & 1) === 0) break out;
       if (!handsReach(m, f)) break out;
       caught = true;
+      m.sfx?.(0x18); // $0472E0: into a close fielder's hands
     }
     if (m.rw(0x8606) !== 0 && m.rw(0x8608) === 0 && m.rw(0xe580) === 0 && m.rw(0xbee2) === 0) {
       m.ww(0xbee0, 1);
@@ -361,6 +362,7 @@ function fielderTick(m: Ram, f: number): void {
       m.wl(0xbee4, 0xffff0000 | f);
       m.ww(0xe578, 1); m.ww(0xe57e, 0); m.ww(0xe57c, 3); m.ww(0xe57a, 2); // sub_04844E
       if (m.rw(0xcce0) === 0) m.ww(0xd28a, 2);
+      m.sfx?.(0x11); // sub_04844E's call: caught (17)
     }
     m.ww(f + 0x11a, -1);
     m.ww(0xe58c, -1); // sub_04BA84
@@ -456,6 +458,7 @@ export function hitFielder(m: Ram, entry: number, obj: number): void {
     m.ww(f + 0x11a, 0x100);
     m.ww(f + 0x11c, 0);
     m.ww(0xe58c, -1);
+    m.sfx?.(0x18); // $047C56: into a close fielder's hands
     for (const g of fielderPtrs(m)) standDown(m, g); // sub_047672
     return;
   }

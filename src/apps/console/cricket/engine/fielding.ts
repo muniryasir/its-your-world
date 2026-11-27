@@ -493,6 +493,7 @@ function catchIt(m: Ram, a0: number): void {
   if (is(m, 0xc77a, a0)) d0 = 4;
   else if (is(m, 0xc776, a0)) d0 = 3;
   setPlay(m, d0);
+  m.sfx?.(0x18); // $037DF4: into his hands
   m.wb(0xfd0c, -1);
   if (m.rw(0x8606) === 0 || m.rw(0xe580) !== 0) throwArrows(m);
 }
@@ -776,6 +777,7 @@ function pickUp(m: Ram, a0: number): void {
     if (ok) {
       if (m.rw(0x8606) !== 0 && m.rw(0xe580) === 0 && m.rw(0xe5a2) !== 3 && drops(m)) { fumble(m, a0); return; }
       holdBall(m);
+      m.sfx?.(0x18); // $03859C: picked up
       setPlay(m, 2);
       throwArrows(m);
       animStart(m, a0, A_PICKUP);
@@ -801,6 +803,7 @@ function pickUp(m: Ram, a0: number): void {
     }
     if (m.rw(0x8606) !== 0 && m.rw(0xe580) === 0 && m.rw(0xe5a2) !== 3 && drops(m)) { fumble(m, a0); return; }
     holdBall(m);
+    m.sfx?.(0x18); // (as $03859C) picked up
     setPlay(m, 2);
     throwArrows(m);
     animStart(m, a0, A_PICKUP);
@@ -1101,6 +1104,7 @@ function afterCatch(m: Ram, a0: number): void {
     setBallRuns(m, 0);
     clearArrows(m);
     celebrate(m, a0);
+    m.sfx?.(2); // $0380F2: caught
     return;
   }
   if (m.rw(0xbee2) !== 0) { toState0(m, a0); endSoon(m, 0x4b); return; }
@@ -1118,6 +1122,7 @@ function droppedAfter(m: Ram, a0: number): boolean {
   makeChaser(m, a0);
   animStart(m, a0, A_DROP);
   m.ww(a0 + 0x3a, 0x10);
+  m.sfx?.(0xe); // $038246: dropped
   return true;
 }
 /** sub_038116: the catch is held (state 8) */
@@ -1477,6 +1482,7 @@ function runMade(m: Ram): void {
   if (m.rw(0xbee2) !== 0) return;
   setBallRuns(m, w(ballRuns(m) + 1));
   m.ww(a0 + 0x18, -1);
+  m.sfx?.(0x19); // $03958E: a run made
 }
 
 /** sub_039316: decide whether to run (computer batsman, or the human's button) and move the batsmen */
@@ -1770,7 +1776,10 @@ export class FieldView {
   private wait(label: string, n: number, then: () => void, before?: () => void): void {
     this.phase = { kind: "wait", label, left: n, then, before };
   }
-  private finish(end: FieldEnd): void { this.phase = { kind: "done", end }; }
+  private finish(end: FieldEnd): void {
+    if (end === "wicket") this.m.sfx?.(3); // $034A22: the fielding view ends on a wicket
+    this.phase = { kind: "done", end };
+  }
   /** loc_034A58: the ball is over; without a batting milestone (sub_04C614) one more step */
   private wrapUp(end: FieldEnd): void {
     const m = this.m;
@@ -1816,8 +1825,8 @@ export class FieldView {
     const m = this.m;
     m.ww(0xc7f0, 0);
     if (m.rw(0x8606) === 0 || m.rw(0xc7ca) !== 0) setBallRuns(m, w(ballRuns(m) + 4));
-    else if (m.rw(0xe580) !== 0) { setBallRuns(m, 4); m.aw(striker(m) + 0x1e, 1); }
-    else { setBallRuns(m, 6); m.aw(striker(m) + 0x20, 1); }
+    else if (m.rw(0xe580) !== 0) { setBallRuns(m, 4); m.aw(striker(m) + 0x1e, 1); m.sfx?.(3); } // $03AF5C: four
+    else { setBallRuns(m, 6); m.aw(striker(m) + 0x20, 1); m.sfx?.(3); } // $03AF7E: six
     if (milestone(m)) celebration(m); // $03AF90 (otherwise the boundary's banner)
     this.finish("boundary");
   }

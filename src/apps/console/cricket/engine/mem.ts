@@ -18,6 +18,9 @@ export class Ram {
    *  without setting it. The camera move (sub_034BE2) and the running batsmen's sprites (sub_039BC2)
    *  leave values in it. Not part of the 64 KB. */
   fd6 = 0;
+  /** The original's sound requests (sub_004CB8(id) at the ported call sites), for the page to play. Not part of
+   *  the 64 KB, not copied by clone(): the checks and the engine's own logic never see it. */
+  sfx: ((id: number) => void) | null = null;
   private dv: DataView;
   constructor(src?: Uint8Array) {
     this.buf = src ? new Uint8Array(src) : new Uint8Array(0x10000);
