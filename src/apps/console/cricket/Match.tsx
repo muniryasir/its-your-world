@@ -17,6 +17,7 @@ import rainCovers from "./art/rain-covers.png";
 import { getArt, matchColours } from "./art";
 import { RUNOUT } from "./art/atlas";
 import { drawBanner, teamAbbr, hudTextWidth } from "./hud";
+import { music, stopMusic, venueTrack } from "./sound";
 import { MenuScreen, background, plaque, menuText, smallText, smallRight, arrow, ball, menuBox, settingsItems, drawSettings, H } from "./menus";
 import type { MenuItem, SettingRow } from "./menus";
 
@@ -83,6 +84,8 @@ const cycle = <T,>(list: readonly T[], v: T, dir: 1 | -1): T => list[(list.index
 function Setup({ saved, onStart, onResume, onDiscard, seed }: { saved: SavedMatch | null; onStart: (s: MatchSettings) => void; onResume: () => void; onDiscard: () => void; seed?: number }) {
   const [page, setPage] = useState<SetupPage>(saved ? "saved" : "teams");
   useEffect(() => { if (saved) setPage("saved"); }, [saved]);
+  // the original's title music on its menus
+  useEffect(() => { music(20); return stopMusic; }, []);
   const [teams, setTeams] = useState<[Team, Team]>([0, 1]);
   const [side, setSide] = useState<0 | 1 | "watch">(0);
   const [batFirst, setBatFirst] = useState<0 | 1>(0);
@@ -224,6 +227,10 @@ function MatchPlay({ game: g, onQuit, onNew, demo }: { game: MatchGame; onQuit: 
   /** a menu screen is up: the keys are its, not the pad's */
   const uiOpen = useRef(false);
   uiOpen.current = !!menu || !!hud.result;
+  // the venue's track on the end-of-match screen (as on the original's screens between overs)
+  const ended = !!hud.result;
+  useEffect(() => { if (ended) music(venueTrack(g.m.rw(0xbe88))); }, [ended]);
+  useEffect(() => stopMusic, []);
 
   const press = useCallback((bits: number) => { pressedRef.current |= bits & ~heldRef.current; heldRef.current |= bits; }, []);
   const release = useCallback((bits: number) => { heldRef.current &= ~bits; }, []);

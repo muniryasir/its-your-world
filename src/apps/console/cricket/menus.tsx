@@ -19,6 +19,10 @@ import handImg from "./art/menu-hand.png";
 import arrowImg from "./art/menu-arrow.png";
 import boxImg from "./art/menu-box.png";
 import { HUD_FONT, PANEL_CHARS } from "./art/atlas";
+import { fx } from "./sound";
+
+// the original's menu sounds (effect ids): the hand moves, pick, back
+const MOVE = 0x13, PICK = 0x15, BACK = 0x16;
 
 export const W = 320, H = 224;
 
@@ -188,14 +192,14 @@ export function MenuScreen({ draw, items, start = 0, back, full = true, label, c
         const col = it?.col ?? 0;
         const same = its.map((x, i) => [x, i] as const).filter(([x]) => (x.col ?? 0) === col);
         const p = same.findIndex(([, i]) => i === k);
-        if (same.length) setCur(same[(p + dy + same.length) % same.length][1]);
+        if (same.length > 1) { setCur(same[(p + dy + same.length) % same.length][1]); fx(MOVE); }
       };
       const side = (dx: 1 | -1) => {
-        if (it?.change) { it.change(dx); return; }
+        if (it?.change) { it.change(dx); fx(PICK); return; }
         const col = (it?.col ?? 0) + dx;
         const row = its.filter((x) => (x.col ?? 0) === (it?.col ?? 0)).indexOf(it);
         const other = its.filter((x) => (x.col ?? 0) === col);
-        if (other.length) setCur(its.indexOf(other[Math.min(row, other.length - 1)]));
+        if (other.length) { setCur(its.indexOf(other[Math.min(row, other.length - 1)])); fx(MOVE); }
       };
       let used = true;
       switch (e.code) {
@@ -203,8 +207,8 @@ export function MenuScreen({ draw, items, start = 0, back, full = true, label, c
         case "ArrowDown": move(1); break;
         case "ArrowLeft": side(-1); break;
         case "ArrowRight": side(1); break;
-        case "Enter": case "Space": case "KeyZ": if (it?.act) it.act(); else it?.change?.(1); break;
-        case "Escape": case "KeyX": if (bk) bk(); else used = false; break;
+        case "Enter": case "Space": case "KeyZ": fx(PICK); if (it?.act) it.act(); else it?.change?.(1); break;
+        case "Escape": case "KeyX": if (bk) { fx(BACK); bk(); } else used = false; break;
         default: used = false;
       }
       if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -220,7 +224,7 @@ export function MenuScreen({ draw, items, start = 0, back, full = true, label, c
         <button key={i} type="button" className="cc-mn-hit" aria-label={it.label}
           style={{ left: pct(it.x, W), top: pct(it.y, H), width: pct(it.w, W), height: pct(it.h, H) }}
           onMouseEnter={() => setCur(i)} onFocus={() => setCur(i)}
-          onClick={() => { setCur(i); if (it.act) it.act(); else it.change?.(1); }} />
+          onClick={() => { setCur(i); fx(PICK); if (it.act) it.act(); else it.change?.(1); }} />
       ))}
       {children}
     </div>

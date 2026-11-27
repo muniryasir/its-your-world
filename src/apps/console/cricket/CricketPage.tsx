@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Nets } from "./Nets";
 import { Match } from "./Match";
+import { setMuted, useMuted } from "./sound";
 import "./cricket.css";
 
 type Tab = "match" | "nets";
@@ -24,7 +25,10 @@ export function CricketPage() {
           <h1>{tab === "match" ? "International match" : "Practice in the nets"}</h1>
           <p className="cc-lead">The Mega Drive game's rules, players and art, rebuilt from the cartridge's code, not emulated: a whole match with all the original's settings, or batting and bowling practice in the nets.</p>
         </div>
-        <span className="cc-badge">Work in progress · phase 6</span>
+        <div className="cc-head-side">
+          <span className="cc-badge">Work in progress · phase 6</span>
+          <SoundSwitch />
+        </div>
       </header>
       <div className="cc-modes cc-m-tabs-top" role="tablist" aria-label="Match or nets">
         {(["match", "nets"] as Tab[]).map((t) => (
@@ -36,5 +40,15 @@ export function CricketPage() {
       </div>
       {tab === "match" ? <Match /> : <Nets />}
     </div>
+  );
+}
+
+/** the original's sounds and music on or off (kept in the browser) */
+function SoundSwitch() {
+  const muted = useMuted();
+  return (
+    <button type="button" className={`cc-sound${muted ? "" : " on"}`} aria-pressed={!muted} onClick={() => setMuted(!muted)}>
+      <span aria-hidden="true">{muted ? "🔇" : "🔊"}</span> Sound {muted ? "off" : "on"}
+    </button>
   );
 }
