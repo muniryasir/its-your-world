@@ -747,7 +747,7 @@ function CardScreens({ g, onClose }: { g: MatchGame; onClose: () => void }) {
         ctx.drawImage(a.barBat, 16, 47);
         c.batting.slice(0, 11).forEach((b, k) => {
           const y = 68 + 12 * k, played = b.how !== "dnb";
-          smallText(ctx, a, b.name.slice(0, 13), 16, y, !played);
+          smallText(ctx, a, b.name.slice(0, 12), 16, y, !played);
           if (played) { smallText(ctx, a, STATUS(b).slice(0, 20), 120, y); smallRight(ctx, a, String(b.runs), 304, y); }
         });
         const ex = c.extras.wides + c.extras.legByes + c.extras.byes;
@@ -758,7 +758,7 @@ function CardScreens({ g, onClose }: { g: MatchGame; onClose: () => void }) {
         ctx.drawImage(a.barBowl, 24, 63);
         c.bowling.slice(0, 9).forEach((b, k) => {
           const y = 84 + 12 * k;
-          smallText(ctx, a, b.name.slice(0, 13), 24, y);
+          smallText(ctx, a, b.name.slice(0, 14), 24, y);
           smallRight(ctx, a, b.overs, 168, y); smallRight(ctx, a, String(b.maidens), 208, y);
           smallRight(ctx, a, String(b.runs), 248, y); smallRight(ctx, a, String(b.wickets), 288, y);
         });
