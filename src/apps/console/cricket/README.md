@@ -97,6 +97,32 @@ pitch overlay with the runners' icons. All placed by the original's own display 
 | `traces/` | Recorded deliveries from the original (`*.json.gz`; `bowl_*` = you bowl), fielding views (`traces/field`) and hand-overs to the fielding view (`traces/hand`). |
 | `tools/` | The fidelity checks and the trace/start-state tools (below). |
 
+## Sound (phase 6 part G, in progress)
+
+The original's sounds, recorded from the emulator (the Mega Drive's FM/PSG driver isn't rebuilt): each Z80 sound
+id was sent through the game's own sound queue from a quiet title screen and recorded (`art/sound/`, MP3, list in
+`art/sound/index.ts`). How the original asks for them: `sub_004CB8(id)` plays an effect from its table at $4D2A
+(when SOUND is on), `sub_004BE0(track)` plays music (when MUSIC is on).
+
+| Sound | When the original plays it |
+|---|---|
+| music 20 | title and menus (also the Holland and All Time XI venues) |
+| music 23 / 25 / 26 / 27 | the venue's track on the screens between overs: England / West Indies, Zimbabwe, South Africa, Kenya / Australia, New Zealand / India, Pakistan, Sri Lanka, U.A.E. |
+| fx 2 | a wicket given, caught out |
+| fx 3 | the ball reaches the boundary |
+| fx 4 | the crowd (loop), from each delivery |
+| fx 5 | the bails fly (bowled, run out); also a run completed |
+| fx 7 | the ball hits an object |
+| fx 12 | bat meets ball |
+| fx 14 | a fielder drops a catch |
+| fx 15 | a crowd swell, on a random timer |
+| fx 17 | the run-out verdict, a wicket given |
+| fx 19 / 21 / 22 | menus: the hand moves / pick (also before each run-up) / other |
+| fx 24 | the ball bounces, is gathered |
+| fx 0, 1, 6, 8, 9, 11, 13, 16, 18 | in the table but not called directly (the milestone celebration picks its id at run time) |
+
+Next: the player on the page with a mute switch (G3), then the match's events (G4).
+
 ## Fidelity checks
 
 ```
